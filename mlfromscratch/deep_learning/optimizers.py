@@ -25,18 +25,37 @@ class NesterovAcceleratedGradient():
     def __init__(self, learning_rate=0.001, momentum=0.4):
         self.learning_rate = learning_rate 
         self.momentum = momentum
-        self.w_updt = np.array([])
+        self.w_updt = None
+        self._base_w = None
 
-    def update(self, w, grad_func):
-        # Calculate the gradient of the loss a bit further down the slope from w
-        approx_future_grad = np.clip(grad_func(w - self.momentum * self.w_updt), -1, 1)
-        # Initialize on first update
-        if not self.w_updt.any():
-            self.w_updt = np.zeros(np.shape(w))
+    def _initialize(self, w):
+        if self.w_updt is None or np.shape(self.w_updt) != np.shape(w):
+            self.w_updt = np.zeros_like(w)
 
-        self.w_updt = self.momentum * self.w_updt + self.learning_rate * approx_future_grad
+    def prepare(self, w):
+        self._initialize(w)
+        self._base_w = np.array(w, copy=True)
+        return self._base_w - self.momentum * self.w_updt
+
+    def update(self, w, grad_wrt_w):
+        self._initialize(w)
+
+        prepared = self._base_w is not None
+        base_w = self._base_w if prepared else np.array(w, copy=True)
+
+        if callable(grad_wrt_w):
+            lookahead_w = w if prepared else base_w - self.momentum * self.w_updt
+            grad_wrt_w = grad_wrt_w(lookahead_w)
+        elif not prepared:
+            raise TypeError(
+                "NesterovAcceleratedGradient.update requires a gradient "
+                "callable when prepare() has not been called"
+            )
+
+        self.w_updt = self.momentum * self.w_updt + self.learning_rate * grad_wrt_w
         # Move against the gradient to minimize loss
-        return w - self.w_updt
+        self._base_w = None
+        return base_w - self.w_updt
 
 class Adagrad():
     def __init__(self, learning_rate=0.01):
@@ -128,6 +147,5 @@ class Adam():
         self.w_updt = self.learning_rate * m_hat / (np.sqrt(v_hat) + self.eps)
 
         return w - self.w_updt
-
 
 

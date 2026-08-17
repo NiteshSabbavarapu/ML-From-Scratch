@@ -9,6 +9,13 @@ from mlfromscratch.deep_learning.activation_functions import TanH, ELU, SELU, So
 
 class Layer(object):
 
+    def prepare_for_lookahead(self):
+        pass
+
+    def _prepare_parameter(self, parameter, optimizer):
+        prepare = getattr(optimizer, "prepare", None)
+        return prepare(parameter) if prepare is not None else parameter
+
     def set_input_shape(self, shape):
         """ Sets the shape that the layer expects of the input in the forward
         pass method """
@@ -65,6 +72,11 @@ class Dense(Layer):
         # Weight optimizers
         self.W_opt  = copy.copy(optimizer)
         self.w0_opt = copy.copy(optimizer)
+
+    def prepare_for_lookahead(self):
+        if self.trainable:
+            self.W = self._prepare_parameter(self.W, self.W_opt)
+            self.w0 = self._prepare_parameter(self.w0, self.w0_opt)
 
     def parameters(self):
         return np.prod(self.W.shape) + np.prod(self.w0.shape)
@@ -137,6 +149,12 @@ class RNN(Layer):
         self.U_opt  = copy.copy(optimizer)
         self.V_opt = copy.copy(optimizer)
         self.W_opt = copy.copy(optimizer)
+
+    def prepare_for_lookahead(self):
+        if self.trainable:
+            self.U = self._prepare_parameter(self.U, self.U_opt)
+            self.V = self._prepare_parameter(self.V, self.V_opt)
+            self.W = self._prepare_parameter(self.W, self.W_opt)
 
     def parameters(self):
         return np.prod(self.W.shape) + np.prod(self.U.shape) + np.prod(self.V.shape)
@@ -235,6 +253,11 @@ class Conv2D(Layer):
         self.W_opt  = copy.copy(optimizer)
         self.w0_opt = copy.copy(optimizer)
 
+    def prepare_for_lookahead(self):
+        if self.trainable:
+            self.W = self._prepare_parameter(self.W, self.W_opt)
+            self.w0 = self._prepare_parameter(self.w0, self.w0_opt)
+
     def parameters(self):
         return np.prod(self.W.shape) + np.prod(self.w0.shape)
 
@@ -304,6 +327,11 @@ class BatchNormalization(Layer):
         # parameter optimizers
         self.gamma_opt  = copy.copy(optimizer)
         self.beta_opt = copy.copy(optimizer)
+
+    def prepare_for_lookahead(self):
+        if self.trainable:
+            self.gamma = self._prepare_parameter(self.gamma, self.gamma_opt)
+            self.beta = self._prepare_parameter(self.beta, self.beta_opt)
 
     def parameters(self):
         return np.prod(self.gamma.shape) + np.prod(self.beta.shape)
